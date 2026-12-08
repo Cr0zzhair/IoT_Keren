@@ -10,6 +10,7 @@ export function useReadings(source, maxPoints = 3600) {
   const [reload, setReload] = useState(0);
   const [usb, setUsb] = useState({ state: "waiting", ports: [], message: "Menunggu koneksi USB" });
   const [liveHistory, setLiveHistory] = useState([]);
+  const [monitoringHistory, setMonitoringHistory] = useState([]);
 
   useEffect(() => {
     let alive = true;
@@ -84,6 +85,12 @@ export function useReadings(source, maxPoints = 3600) {
       onUsbStatus: (status) => { if (alive) setUsb(status); },
       onTelemetry: (reading) => {
         if (alive && source === "real") setLiveHistory((prev) => [...prev, reading].slice(-maxPoints));
+        if (alive && !USE_MOCK && reading.source === "real" && reading.transport === "usb" && reading.sensor_type === "tgs") {
+          setMonitoringHistory((prev) => {
+            const duplicate = prev.some((row) => row.timestamp === reading.timestamp && row.uptime_ms === reading.uptime_ms);
+            return duplicate ? prev : [...prev, reading].slice(-maxPoints);
+          });
+        }
       },
     });
 
@@ -115,6 +122,7 @@ export function useReadings(source, maxPoints = 3600) {
     ...current,
     connected, usb, latest,
     history: combinedHistory,
+    monitoringHistory: source === "real" && !USE_MOCK ? monitoringHistory : [],
     retry: () => setReload((value) => value + 1),
   };
 }

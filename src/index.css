@@ -108,6 +108,9 @@ input::placeholder { color: #9aaba0; }
 .tabs button.active { background: #fff; color: #37744a; box-shadow: 0 1px 5px #2946310c; }
 .chart-wrap { position: relative; display: flex; gap: 12px; align-items: center; }
 .chart-empty { position: absolute; left: 0; right: 70px; top: 45%; text-align: center; font-size: 12px; color: #9bad9d; pointer-events: none; }
+.sensor-chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 18px; }
+.sensor-chart-combined { grid-template-columns: minmax(0, 1fr); }
+.overview-bottom { align-items: start; }
 .chart-wrap > :first-child { flex: 1; min-width: 0; }
 .chart-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 15px; font-size: 10px; color: #7c9384; }
 .chart-legend li { display: flex; align-items: center; gap: 6px; white-space: nowrap; }

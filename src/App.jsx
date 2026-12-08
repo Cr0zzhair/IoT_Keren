@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Download, FileSpreadsheet, ArrowRight, FlaskConical, Settings, Database, Activity } from "lucide-react";
 import { useReadings } from "./hooks/useReadings";
+import { exportMonitoringCsv } from "./utils/exportCsv";
 import { useClock } from "./hooks/useClock";
 import { exportDataset, USE_MOCK } from "./services/dataSource";
 import Sidebar, { PAGES } from "./components/Sidebar";
@@ -24,7 +25,7 @@ export default function App() {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
   const [exportSuccess, setExportSuccess] = useState(false);
-  const { history, total, tests, latest, samples, loading, error, connected, retry, usb } = useReadings(source);
+  const { history, total, tests, latest, samples, loading, error, connected, retry, usb, monitoringHistory } = useReadings(source);
   const now = useClock();
   const sensorType = latest?.sensor_type ?? (source === "real" && !USE_MOCK ? "tgs" : "mq");
   const sensors = sensorType === "tgs" ? TGS_SENSORS : SENSORS;
@@ -35,6 +36,11 @@ export default function App() {
   const result = latest?.label ? latest : tests.find((test) => test.id === latest?.measurement_id);
   const meta = PAGES.find((item) => item.id === page);
   const exportDisabled = loading || Boolean(error);
+  const monitoringRows = useMemo(() => [...new Map(monitoringHistory
+    .filter((row) => row.source === "real" && row.transport === "usb" && row.sensor_type === "tgs")
+    .map((row) => [`${row.timestamp}|${row.uptime_ms}`, row])).values()]
+    .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp)), [monitoringHistory]);
+
 
   async function handleExport() {
     setExporting(true);
@@ -78,13 +84,25 @@ export default function App() {
 
         {page === "visualisasi" && <div className="page-stack"><SensorChart data={chartHistory} sensors={sensors} /><div className="equal-grid"><SampleInfo latest={latest} samples={samples} /><ClassificationCard result={result} latest={latest} /></div></div>}
         {page === "riwayat" && <DatasetView rows={tests} samples={samples} onExport={() => setPage("ekspor")} exporting={exporting} exportDisabled={exportDisabled} />}
-        {page === "ekspor" && <section className="card export-card">
+        {page === "ekspor" && <div className="page-stack"><section className="card export-card">
           <div className="export-illustration"><FileSpreadsheet size={58} strokeWidth={1.5} /></div>
-          <h2>Dataset siap untuk dianalisis</h2><p>Unduh seluruh pembacaan dari sesi pengukuran yang sudah selesai.</p>
+          <h2>Ekspor Dataset Penelitian</h2><p>Unduh pembacaan sesi pengukuran selesai dari Supabase.</p>
           <dl className="export-details"><div><dt>Format file</dt><dd>CSV</dd></div><div><dt>Sumber data</dt><dd>{source === "real" ? "Hardware asli" : "Simulasi"}</dd></div><div><dt>Sensor</dt><dd>{sensorType.toUpperCase()} · {sensorType === "tgs" ? "14" : "13"} kolom</dd></div><div><dt>Penyimpanan</dt><dd>Database Supabase</dd></div></dl>
           <button className="btn-primary" onClick={handleExport} disabled={exporting || exportDisabled}><Download size={18} /> {exporting ? "Mengunduh…" : "Unduh Dataset CSV"}</button>
           {exportSuccess && <p className="success-message" role="status">Dataset berhasil diunduh.</p>}
-        </section>}
+        </section>
+        <section className="card">
+          <div className="card-head"><h3 className="card-title"><Activity size={20} /> Ekspor Monitoring USB</h3>
+            <button className="btn-primary" disabled={!monitoringRows.length} onClick={() => exportMonitoringCsv(monitoringRows)}><Download size={18} /> Unduh CSV Monitoring ({monitoringRows.length} record)</button></div>
+          <p className="section-note">Data USB selama tab terbuka, maksimal 3.600 record terakhir. Unduh sebelum refresh atau menutup tab. Sesi penelitian disimpan di Supabase melalui halaman Pengujian Sampel.</p>
+          <div style={{ overflowX: "auto" }}><table className="table"><thead><tr>
+            {["Waktu lokal", "TGS2600 (V)", "TGS2602 (V)", "TGS822 (V)", "Suhu (°C)", "RH (%)", "Tekanan (hPa)"].map(h => <th key={h}>{h}</th>)}
+          </tr></thead><tbody>{monitoringRows.slice(-10).reverse().map(r => <tr key={r.timestamp + "|" + r.uptime_ms}>
+            <td>{new Date(r.timestamp).toLocaleString("id-ID")}</td>
+            {["tgs2600_v", "tgs2602_v", "tgs822_v", "temperature_c", "humidity_pct", "pressure_hpa"].map(k => <td key={k}>{r[k] ?? "—"}</td>)}
+          </tr>)}{!monitoringRows.length && <tr><td colSpan={7}>Belum ada data monitoring USB.</td></tr>}</tbody></table></div>
+          <p className="section-note">Tabel menampilkan 10 record terbaru. CSV memuat semua record monitoring yang tersedia, dengan timestamp ISO asli.</p>
+        </section></div>}
         {page === "analisis" && <DataAnalysis readings={chartHistory} samples={samples} sensors={sensors} />}
         {page === "pengaturan" && <div className="settings-grid">
           <section className="card"><h3 className="card-title"><Settings size={20} /> Sumber Data</h3><label className="field-label">Data yang ditampilkan<select aria-label="Sumber data" value={source} disabled={exporting || usb.recording || USE_MOCK} onChange={(event) => { setSource(event.target.value); setExportError(""); setExportSuccess(false); }}><option value="real">Hardware asli</option><option value="simulation">Simulasi</option></select></label><p className="section-note">Pemantauan perangkat tampil otomatis ketika data sensor masuk.</p></section>
