@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { subscribeReadings, fetchHistory, fetchSamples, fetchReadings, USE_MOCK } from "../services/dataSource";
 
 const emptyData = { history: [], total: null, tests: [], samples: {}, loading: true, error: "" };
@@ -8,6 +8,8 @@ export function useReadings(source, maxPoints = 3600) {
   const [data, setData] = useState(emptyData);
   const [connected, setConnected] = useState(false);
   const [reload, setReload] = useState(0);
+  const [usb, setUsb] = useState({ state: "waiting", ports: [], message: "Menunggu koneksi USB" });
+  const [liveHistory, setLiveHistory] = useState([]);
 
   useEffect(() => {
     let alive = true;
@@ -18,6 +20,7 @@ export function useReadings(source, maxPoints = 3600) {
     const controller = new AbortController();
     setData({ ...emptyData, source });
     setConnected(false);
+    setLiveHistory([]);
 
     async function refresh() {
       if (!alive) return;
@@ -77,6 +80,11 @@ export function useReadings(source, maxPoints = 3600) {
       if (!alive) return;
       setConnected(isConnected);
       if (isConnected && !USE_MOCK) void refresh();
+    }, {
+      onUsbStatus: (status) => { if (alive) setUsb(status); },
+      onTelemetry: (reading) => {
+        if (alive && source === "real") setLiveHistory((prev) => [...prev, reading].slice(-maxPoints));
+      },
     });
 
     void refresh();
@@ -91,10 +99,22 @@ export function useReadings(source, maxPoints = 3600) {
   }, [source, maxPoints, reload]);
 
   const current = data.source === source ? data : emptyData;
+  const combinedHistory = useMemo(() => {
+    const readings = new Map();
+    for (const reading of [...current.history, ...(source === "real" ? liveHistory : [])]) {
+      const key = reading.transport === "usb" || reading.uptime_ms != null
+        ? `${reading.measurement_id ?? "preview"}-${reading.uptime_ms}` : reading.id ?? reading.timestamp;
+      readings.set(key, reading);
+    }
+    return [...readings.values()].sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp)).slice(-maxPoints);
+  }, [current.history, liveHistory, maxPoints, source]);
+  const storedLatest = current.history[current.history.length - 1];
+  const liveLatest = source === "real" ? liveHistory[liveHistory.length - 1] : null;
+  const latest = liveLatest && (!storedLatest || Date.parse(liveLatest.timestamp) > Date.parse(storedLatest.timestamp)) ? liveLatest : storedLatest;
   return {
     ...current,
-    connected,
-    latest: current.history[current.history.length - 1],
+    connected, usb, latest,
+    history: combinedHistory,
     retry: () => setReload((value) => value + 1),
   };
 }

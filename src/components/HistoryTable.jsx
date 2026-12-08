@@ -15,7 +15,7 @@ export default function HistoryTable({ rows, samples, limit, onSeeAll, showDate 
       <div className="table-scroll">
       <table className="table">
         <thead>
-          <tr><th>Waktu</th><th>Sampel</th><th>Pengulangan</th><th>Hasil Klasifikasi</th><th>Akurasi</th></tr>
+          <tr><th>Waktu</th><th>Sampel</th><th>Pengulangan</th><th>Hasil Klasifikasi</th><th>Keyakinan</th></tr>
         </thead>
         <tbody>
           {shown.map((r, i) => (

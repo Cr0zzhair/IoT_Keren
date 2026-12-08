@@ -1,13 +1,12 @@
-import { Cpu, Database, FlaskConical, Clock } from "lucide-react";
-import { SENSORS } from "../config/sensors";
+import { Radio, Database, FlaskConical, Clock } from "lucide-react";
 import { EXPERIMENT } from "../config/experiment";
 import { formatNumber } from "../utils/format";
 
-export default function StatCards({ total }) {
+export default function StatCards({ total, online, samples }) {
   const cards = [
-    { icon: Cpu,          value: SENSORS.length,                 label: "Sensor MQ", tone: "green" },
+    { icon: Radio, value: online ? "Online" : "Offline", label: "Status Perangkat", tone: "green" },
     { icon: Database,     value: total == null ? "–" : formatNumber(total), label: "Total Data", tone: "yellow" },
-    { icon: FlaskConical, value: EXPERIMENT.repetitions,         label: "Pengulangan",       tone: "green" },
+    { icon: FlaskConical, value: Object.keys(samples).filter((id) => id !== "S00").length, label: "Variasi Sampel", tone: "blue" },
     { icon: Clock,        value: `${EXPERIMENT.durationSec} s`,  label: "Durasi Pengukuran", tone: "purple" },
   ];
   return (

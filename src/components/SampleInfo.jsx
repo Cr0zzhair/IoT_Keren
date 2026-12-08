@@ -7,7 +7,7 @@ export default function SampleInfo({ latest, samples }) {
   const rows = [
     ["Jenis Sampel", info.name],
     ["Komposisi", info.composition],
-    ["Pengulangan", latest ? `${latest.repetition} / ${EXPERIMENT.repetitions}` : "-"],
+    ["Pengulangan", latest?.repetition != null ? `${latest.repetition} / ${EXPERIMENT.repetitions}` : "-"],
     ["ID Sampel", latest?.sample_id ?? "-"],
   ];
   return (

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Download, FileSpreadsheet, ArrowRight, FlaskConical, Settings, Database, Activity } from "lucide-react";
 import { useReadings } from "./hooks/useReadings";
 import { useClock } from "./hooks/useClock";
 import { exportDataset, USE_MOCK } from "./services/dataSource";
@@ -11,79 +12,86 @@ import SampleInfo from "./components/SampleInfo";
 import SensorChart from "./components/SensorChart";
 import HistoryTable from "./components/HistoryTable";
 import Footer from "./components/Footer";
+import MeasurementControls from "./components/MeasurementControls";
+import { SENSORS, TGS_SENSORS } from "./config/sensors";
+import UsbConnection from "./components/UsbConnection";
+import DatasetView from "./components/DatasetView";
+import DataAnalysis from "./components/DataAnalysis";
 
 export default function App() {
   const [page, setPage] = useState("dashboard");
-  const [source, setSource] = useState("simulation");
+  const [source, setSource] = useState("real");
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
-  const { history, total, tests, latest, samples, loading, error, connected, retry } = useReadings(source);
+  const [exportSuccess, setExportSuccess] = useState(false);
+  const { history, total, tests, latest, samples, loading, error, connected, retry, usb } = useReadings(source);
   const now = useClock();
-
-  // dianggap online jika data terakhir masuk kurang dari 5 detik lalu
+  const sensorType = latest?.sensor_type ?? (source === "real" && !USE_MOCK ? "tgs" : "mq");
+  const sensors = sensorType === "tgs" ? TGS_SENSORS : SENSORS;
+  const chartHistory = history.filter((reading) => (reading.sensor_type ?? "mq") === sensorType);
   const age = now - Date.parse(latest?.timestamp);
-  const online = connected && age >= 0 && age < 5000;
+  const freshness = latest?.transport === "usb" ? Math.max(5000, (usb.interval_ms || 30000) * 2) : 5000;
+  const online = connected && age >= 0 && age < freshness && (latest?.transport !== "usb" || usb.state === "connected");
   const result = latest?.label ? latest : tests.find((test) => test.id === latest?.measurement_id);
+  const meta = PAGES.find((item) => item.id === page);
+  const exportDisabled = loading || Boolean(error);
 
   async function handleExport() {
     setExporting(true);
     setExportError("");
+    setExportSuccess(false);
     try {
-      await exportDataset(source, history);
-    } catch (exportFailure) {
-      setExportError(exportFailure.message);
-    } finally {
-      setExporting(false);
-    }
+      await exportDataset(source, chartHistory, sensorType);
+      setExportSuccess(true);
+    } catch (failure) {
+      setExportError(failure.message);
+    } finally { setExporting(false); }
   }
 
   return (
     <div className="layout">
-      <Sidebar page={page} onNavigate={setPage} />
-
+      <Sidebar page={page} onNavigate={setPage} online={online && source === "real"} />
       <main className="main">
-        <Header now={now} online={connected} />
-        <div className="data-toolbar">
-          {USE_MOCK ? <span>Pratinjau data dummy frontend</span> : (
-            <label>
-              Sumber data
-              <select value={source} disabled={exporting} onChange={(event) => {
-                setSource(event.target.value);
-                setExportError("");
-              }}>
-                <option value="simulation">Simulasi</option>
-                <option value="real">Hardware asli</option>
-              </select>
-            </label>
-          )}
-          {loading && <span role="status">Memuat data…</span>}
-        </div>
+        <Header now={now} online={online} title={meta.title ?? meta.label} description={meta.description} simulation={source === "simulation" || USE_MOCK} />
+        {loading && <div className="load-status" role="status">Memuat data…</div>}
+        {!connected && !loading && <div className="data-error" role="alert">Koneksi server terputus. Sistem akan mencoba menyambungkan kembali.</div>}
         {error && <div className="data-error" role="alert">{error} <button onClick={retry}>Coba lagi</button></div>}
         {exportError && <div className="data-error" role="alert">{exportError}</div>}
+        {source === "real" && usb.state === "error" && page !== "pengaturan" && <div className="data-error" role="alert">Perangkat belum bisa dibaca. <button onClick={() => setPage("pengaturan")}>Periksa pengaturan perangkat</button></div>}
 
-        {page === "dashboard" && (
-          <>
-            <StatCards total={total} />
-            <section className="grid">
-              <MonitoringPanel latest={latest} />
-              <ClassificationCard result={result} latest={latest} />
-              <SampleInfo latest={latest} samples={samples} />
-              <SensorChart data={history} />
-              <HistoryTable rows={tests} samples={samples} limit={5} onSeeAll={() => setPage("riwayat")} />
-            </section>
-          </>
-        )}
+        {page === "dashboard" && <div className="page-stack">
+          <div className="page-actions"><span className="section-note">{online ? "Pembacaan perangkat sedang berlangsung" : "Hubungkan perangkat untuk memulai pemantauan"}</span><button className="btn-primary" onClick={() => setPage("eksperimen")}><FlaskConical size={17} /> Mulai pengujian <ArrowRight size={16} /></button></div>
+          <StatCards total={total} online={online} samples={samples} />
+          <div className="overview-top"><SampleInfo latest={latest} samples={samples} /><MonitoringPanel latest={latest} sensors={sensors} /></div>
+          <div className="overview-bottom"><SensorChart data={chartHistory} sensors={sensors} /><ClassificationCard result={result} latest={latest} /></div>
+          <HistoryTable rows={tests} samples={samples} limit={5} onSeeAll={() => setPage("riwayat")} />
+        </div>}
 
-        {page === "riwayat" && <HistoryTable rows={tests} samples={samples} showDate />}
+        {page === "monitoring" && <div className="page-stack"><MonitoringPanel latest={latest} sensors={sensors} /><SensorChart data={chartHistory} sensors={sensors} /></div>}
 
-        {page !== "dashboard" && page !== "riwayat" && (
-          <div className="card placeholder">
-            Halaman <strong>{PAGES.find((p) => p.id === page)?.label}</strong> sedang dalam pengembangan.
-          </div>
-        )}
+        <div hidden={page !== "eksperimen"}>
+          {source === "real" && !USE_MOCK ? <div className="experiment-grid">
+            <div className="page-stack"><MeasurementControls samples={samples} latest={latest} usb={usb} /><SampleInfo latest={latest} samples={samples} /></div>
+            <div className="page-stack"><ClassificationCard result={result} latest={latest} /><section className="card experiment-note"><Activity size={24} /><h3>Pengukuran 60 detik</h3><p>Pilih sampel yang terpasang dan nomor pengulangannya. Perangkat merekam 60 pembacaan dengan interval satu detik.</p><p>{usb.can_record ? "Perangkat siap untuk pengukuran." : "Menunggu perangkat dengan pembacaan sensor setiap detik."}</p></section></div>
+          </div> : <section className="card empty-state"><FlaskConical size={40} /><h3>Pengujian sampel menggunakan perangkat</h3><p>Pilih sumber Hardware asli pada Pengaturan untuk menjalankan pengukuran.</p><button className="btn-primary" onClick={() => setPage("pengaturan")}>Buka pengaturan</button></section>}
+        </div>
 
-        <Footer online={online} connected={connected} lastUpdate={latest?.timestamp}
-          onExport={handleExport} exporting={exporting} exportDisabled={loading || Boolean(error)} />
+        {page === "visualisasi" && <div className="page-stack"><SensorChart data={chartHistory} sensors={sensors} /><div className="equal-grid"><SampleInfo latest={latest} samples={samples} /><ClassificationCard result={result} latest={latest} /></div></div>}
+        {page === "riwayat" && <DatasetView rows={tests} samples={samples} onExport={() => setPage("ekspor")} exporting={exporting} exportDisabled={exportDisabled} />}
+        {page === "ekspor" && <section className="card export-card">
+          <div className="export-illustration"><FileSpreadsheet size={58} strokeWidth={1.5} /></div>
+          <h2>Dataset siap untuk dianalisis</h2><p>Unduh seluruh pembacaan dari sesi pengukuran yang sudah selesai.</p>
+          <dl className="export-details"><div><dt>Format file</dt><dd>CSV</dd></div><div><dt>Sumber data</dt><dd>{source === "real" ? "Hardware asli" : "Simulasi"}</dd></div><div><dt>Sensor</dt><dd>{sensorType.toUpperCase()} · {sensorType === "tgs" ? "14" : "13"} kolom</dd></div><div><dt>Penyimpanan</dt><dd>Database Supabase</dd></div></dl>
+          <button className="btn-primary" onClick={handleExport} disabled={exporting || exportDisabled}><Download size={18} /> {exporting ? "Mengunduh…" : "Unduh Dataset CSV"}</button>
+          {exportSuccess && <p className="success-message" role="status">Dataset berhasil diunduh.</p>}
+        </section>}
+        {page === "analisis" && <DataAnalysis readings={chartHistory} samples={samples} sensors={sensors} />}
+        {page === "pengaturan" && <div className="settings-grid">
+          <section className="card"><h3 className="card-title"><Settings size={20} /> Sumber Data</h3><label className="field-label">Data yang ditampilkan<select aria-label="Sumber data" value={source} disabled={exporting || usb.recording || USE_MOCK} onChange={(event) => { setSource(event.target.value); setExportError(""); setExportSuccess(false); }}><option value="real">Hardware asli</option><option value="simulation">Simulasi</option></select></label><p className="section-note">Pemantauan perangkat tampil otomatis ketika data sensor masuk.</p></section>
+          <section className="card"><h3 className="card-title"><Database size={20} /> Sistem Pengukuran</h3><dl className="info-list"><div><dt>Perangkat</dt><dd>ESP32-C3</dd></div><div><dt>Sensor gas</dt><dd>TGS2600, TGS2602, TGS822</dd></div><div><dt>Lingkungan</dt><dd>BME280</dd></div><div><dt>Sesi</dt><dd>60 detik · 5 pengulangan</dd></div></dl></section>
+          {!USE_MOCK && <UsbConnection usb={usb} />}
+        </div>}
+        <Footer online={online} connected={connected} lastUpdate={latest?.timestamp} />
       </main>
     </div>
   );

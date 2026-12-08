@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { ChartNoAxesColumn } from "lucide-react";
-import { SENSORS } from "../config/sensors";
 
 const RANGES = [
   { label: "1 Menit", sec: 60,   step: 10 },
@@ -9,7 +8,7 @@ const RANGES = [
   { label: "1 Jam",   sec: 3600, step: 600 },
 ];
 
-export default function SensorChart({ data }) {
+export default function SensorChart({ data, sensors }) {
   const [range, setRange] = useState(RANGES[0]);
 
   const points = useMemo(() => {
@@ -40,19 +39,20 @@ export default function SensorChart({ data }) {
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
           <XAxis dataKey="t" type="number" domain={[0, range.sec]} ticks={ticks} tickFormatter={fmt}
                  tick={{ fontSize: 12 }} stroke="#9ca3af" />
-          <YAxis tick={{ fontSize: 12 }} stroke="#9ca3af" />
-          <Tooltip labelFormatter={(s) => `Detik ke-${s}`} />
-          {SENSORS.map((s) => (
+          <YAxis tick={{ fontSize: 12 }} stroke="#9ca3af" unit={sensors[0]?.unit} />
+          <Tooltip labelFormatter={(s) => `Detik ke-${s}`} formatter={(value) => sensors[0]?.unit ? `${Number(value).toFixed(3)} V` : value} />
+          {sensors.map((s) => (
             <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color}
                   strokeWidth={2.5} dot={false} isAnimationActive={false} />
           ))}
         </LineChart>
       </ResponsiveContainer>
       <ul className="chart-legend">
-        {SENSORS.map((s) => (
+        {sensors.map((s) => (
           <li key={s.key}><span className="dot" style={{ background: s.color }} />{s.label}</li>
         ))}
       </ul>
+      {!points.length && <div className="chart-empty" role="status">Menunggu pembacaan sensor</div>}
       </div>
     </div>
   );

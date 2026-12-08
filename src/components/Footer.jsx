@@ -1,7 +1,7 @@
-import { CircleCheck, CircleAlert, Download } from "lucide-react";
+import { CircleCheck, CircleAlert } from "lucide-react";
 import { formatDateTime } from "../utils/format";
 
-export default function Footer({ online, connected, lastUpdate, onExport, exporting, exportDisabled }) {
+export default function Footer({ online, connected, lastUpdate }) {
   return (
     <footer className="footer">
       <div className="footer-status">
@@ -11,9 +11,7 @@ export default function Footer({ online, connected, lastUpdate, onExport, export
         <span className="sep" />
         <span>Terakhir Update: {lastUpdate ? formatDateTime(lastUpdate) : "-"}</span>
       </div>
-      <button className="btn-outline" onClick={onExport} disabled={exporting || exportDisabled}>
-        <Download size={16} /> {exporting ? "Mengunduh…" : "Ekspor Dataset (CSV)"}
-      </button>
+      <span className="footer-brand">HERBAL SENSE</span>
     </footer>
   );
 }

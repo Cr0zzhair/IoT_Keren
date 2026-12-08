@@ -10,7 +10,7 @@ export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== "false";
 const API_URL  = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
 // Data real-time per detik (dari ESP32 lewat backend).
-export function subscribeReadings(onData, onConnection = () => {}) {
+export function subscribeReadings(onData, onConnection = () => {}, { onTelemetry = () => {}, onUsbStatus = () => {} } = {}) {
   if (USE_MOCK) {
     onConnection(true);
     return subscribeMock(onData);
@@ -18,6 +18,8 @@ export function subscribeReadings(onData, onConnection = () => {}) {
 
   const socket = io(API_URL);
   socket.on("reading", onData);          // format sama persis dengan data dummy
+  socket.on("telemetry", onTelemetry);
+  socket.on("usb_status", onUsbStatus);
   socket.on("connect", () => onConnection(true));
   socket.on("disconnect", () => onConnection(false));
   socket.on("connect_error", () => onConnection(false));
@@ -52,9 +54,48 @@ export async function fetchReadings(source, limit, signal) {
   return fetchJson(`/api/readings?source=${source}&limit=${limit}`, signal);
 }
 
-export async function exportDataset(source, rows) {
+export function fetchActiveMeasurement(signal) {
+  return fetchJson("/api/measurements/active", signal);
+}
+
+export async function startMeasurement(sample_id, repetition) {
+  const res = await fetch(`${API_URL}/api/measurements`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sample_id, repetition, source: "real", sensor_type: "tgs", transport: "usb" }),
+  });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error || "Gagal memulai pengukuran");
+  return body;
+}
+
+export async function selectUsbPort(port) {
+  const res = await fetch(`${API_URL}/api/usb/port`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ port }),
+  });
+  const result = await res.json();
+  if (!res.ok) throw new Error(result.error || "Gagal memilih port USB");
+  return result;
+}
+
+export async function cancelMeasurement(id) {
+  const res = await fetch(`${API_URL}/api/measurements/${id}/cancel`, { method: "POST" });
+  const result = await res.json();
+  if (!res.ok) throw new Error(result.error || "Gagal membatalkan sesi");
+  return result;
+}
+
+export async function pauseUsb(paused) {
+  const res = await fetch(`${API_URL}/api/usb/pause`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paused }),
+  });
+  const result = await res.json();
+  if (!res.ok) throw new Error(result.error || "Gagal mengubah koneksi USB");
+  return result;
+}
+
+export async function exportDataset(source, rows, sensorType = "mq") {
   if (USE_MOCK) return exportReadingsCsv(rows);
-  const res = await fetch(`${API_URL}/api/export/csv?source=${source}`);
+  const res = await fetch(`${API_URL}/api/export/csv?source=${source}&sensor_type=${sensorType}`);
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.error || "Gagal mengekspor dataset");
@@ -62,7 +103,7 @@ export async function exportDataset(source, rows) {
   const url = URL.createObjectURL(await res.blob());
   const link = document.createElement("a");
   link.href = url;
-  link.download = `herbal_sense_${source}.csv`;
+  link.download = `herbal_sense_${source}${sensorType === "tgs" ? "_tgs" : ""}.csv`;
   document.body.append(link);
   link.click();
   link.remove();

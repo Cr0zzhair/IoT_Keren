@@ -3,7 +3,7 @@ import { EXPERIMENT } from "../config/experiment";
 
 export default function ClassificationCard({ result, latest }) {
   const measuring = latest?.status === "mengukur";
-  const progress = latest ? ((latest.elapsed_time_sec + 1) / EXPERIMENT.durationSec) * 100 : 0;
+  const progress = latest?.elapsed_time_sec != null ? ((latest.elapsed_time_sec + 1) / EXPERIMENT.durationSec) * 100 : 0;
 
   return (
     <div className="card area-cls">
@@ -21,7 +21,7 @@ export default function ClassificationCard({ result, latest }) {
       </div>
       <div className="cls-progress">
         <div className="cls-progress-text">
-          {measuring ? `Mengukur sampel… ${latest.elapsed_time_sec + 1}/${EXPERIMENT.durationSec} s` : latest?.status === "selesai" ? "Pengukuran selesai" : "Menunggu pengukuran"}
+          {measuring ? `Mengukur sampel… ${latest.elapsed_time_sec + 1}/${EXPERIMENT.durationSec} s` : latest?.status === "selesai" ? "Pengukuran selesai" : latest?.status === "preview" ? "Pemantauan langsung melalui USB" : "Menunggu pengukuran"}
         </div>
         <div className="bar"><div style={{ width: `${progress}%` }} /></div>
       </div>
