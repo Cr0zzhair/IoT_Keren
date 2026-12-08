@@ -16,7 +16,7 @@ export default function Header({ now, online }) {
         <div className="header-pills">
           <span className={`pill ${online ? "pill-online" : "pill-offline"}`}>
             {online ? <Wifi size={16} /> : <WifiOff size={16} />}
-            {online ? "Online" : "Offline"}
+            {online ? "Backend terhubung" : "Backend terputus"}
           </span>
           <span className="pill">
             <CalendarDays size={16} />

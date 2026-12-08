@@ -5,8 +5,8 @@ import { formatNumber } from "../utils/format";
 
 export default function StatCards({ total }) {
   const cards = [
-    { icon: Cpu,          value: SENSORS.length,                 label: "Sensor MQ (Aktif)", tone: "green" },
-    { icon: Database,     value: formatNumber(total),            label: "Total Data",        tone: "yellow" },
+    { icon: Cpu,          value: SENSORS.length,                 label: "Sensor MQ", tone: "green" },
+    { icon: Database,     value: total == null ? "–" : formatNumber(total), label: "Total Data", tone: "yellow" },
     { icon: FlaskConical, value: EXPERIMENT.repetitions,         label: "Pengulangan",       tone: "green" },
     { icon: Clock,        value: `${EXPERIMENT.durationSec} s`,  label: "Durasi Pengukuran", tone: "purple" },
   ];

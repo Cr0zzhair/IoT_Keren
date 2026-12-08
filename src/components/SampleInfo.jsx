@@ -2,8 +2,8 @@ import { FlaskConical } from "lucide-react";
 import { sampleInfo } from "../config/samples";
 import { EXPERIMENT } from "../config/experiment";
 
-export default function SampleInfo({ latest }) {
-  const info = sampleInfo(latest?.sample_id);
+export default function SampleInfo({ latest, samples }) {
+  const info = sampleInfo(latest?.sample_id, samples);
   const rows = [
     ["Jenis Sampel", info.name],
     ["Komposisi", info.composition],

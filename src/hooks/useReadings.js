@@ -1,29 +1,100 @@
 import { useEffect, useState } from "react";
-import { subscribeReadings, fetchHistory } from "../services/dataSource";
+import { subscribeReadings, fetchHistory, fetchSamples, fetchReadings, USE_MOCK } from "../services/dataSource";
 
-// Menyimpan data sensor (maks 1 jam pada 1 data/detik) dan riwayat pengujian.
-export function useReadings(maxPoints = 3600) {
-  const [history, setHistory] = useState([]);   // data per detik
-  const [total, setTotal] = useState(0);        // jumlah data diterima sesi ini
-  const [tests, setTests] = useState([]);       // riwayat hasil klasifikasi
+const emptyData = { history: [], total: null, tests: [], samples: {}, loading: true, error: "" };
+
+// Muat data tersimpan, kemudian ikuti pembacaan baru melalui Socket.IO.
+export function useReadings(source, maxPoints = 3600) {
+  const [data, setData] = useState(emptyData);
+  const [connected, setConnected] = useState(false);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let alive = true;
-    fetchHistory().then((rows) => {
-      if (alive) setTests((prev) => [...prev, ...rows]);
-    });
+    let refreshing = false;
+    let refreshAgain = false;
+    let pending = [];
+    let seen = new Set();
+    const controller = new AbortController();
+    setData({ ...emptyData, source });
+    setConnected(false);
 
-    const stop = subscribeReadings((r) => {
-      setHistory((prev) => [...prev, r].slice(-maxPoints));
-      setTotal((n) => n + 1);
-      if (r.label) {
-        const row = { timestamp: r.timestamp, sample_id: r.sample_id, label: r.label, confidence: r.confidence ?? null };
-        setTests((prev) => [row, ...prev].slice(0, 200));
+    async function refresh() {
+      if (!alive) return;
+      if (refreshing) {
+        refreshAgain = true;
+        return;
       }
+      refreshing = true;
+      pending = [];
+      try {
+        const [snapshot, tests, samples] = await Promise.all([
+          fetchReadings(source, maxPoints, controller.signal),
+          fetchHistory(source, controller.signal),
+          fetchSamples(controller.signal),
+        ]);
+        if (!alive) return;
+        const snapshotIds = new Set(snapshot.readings.map((r) => r.id));
+        const newestId = snapshot.readings[snapshot.readings.length - 1]?.id ?? 0;
+        const extra = pending.filter((r) => !snapshotIds.has(r.id) && Number(r.id) > Number(newestId));
+        const history = [...snapshot.readings, ...extra]
+          .sort((a, b) => Number(a.id) - Number(b.id)).slice(-maxPoints);
+        seen = new Set(history.map((r) => r.id));
+        setData({
+          source, history, total: snapshot.total + extra.length, tests,
+          samples: Object.fromEntries(samples.map((s) => [s.sample_id, s])),
+          loading: false, error: "",
+        });
+      } catch (error) {
+        if (alive) setData((prev) => ({ ...prev, loading: false, error: error.message }));
+      } finally {
+        refreshing = false;
+        if (alive && refreshAgain) {
+          refreshAgain = false;
+          void refresh();
+        }
+      }
+    }
+
+    const stop = subscribeReadings((reading) => {
+      if (!alive || (!USE_MOCK && reading.source !== source)) return;
+      const id = reading.id ?? reading.timestamp;
+      if (seen.has(id)) return;
+      seen.add(id);
+      if (refreshing) pending.push(reading);
+      setData((prev) => {
+        let tests = prev.tests;
+        if (USE_MOCK && reading.label) tests = [reading, ...tests];
+        return {
+          ...prev,
+          history: [...prev.history, reading].slice(-maxPoints),
+          total: prev.total == null ? null : prev.total + 1,
+          tests,
+        };
+      });
+      if (!USE_MOCK && reading.status === "selesai") void refresh();
+    }, (isConnected) => {
+      if (!alive) return;
+      setConnected(isConnected);
+      if (isConnected && !USE_MOCK) void refresh();
     });
 
-    return () => { alive = false; stop(); };
-  }, [maxPoints]);
+    void refresh();
+    // Rekonsiliasi jika ada data masuk dari pengirim lain atau event terlewat.
+    const timer = USE_MOCK ? null : setInterval(refresh, 30000);
+    return () => {
+      alive = false;
+      controller.abort();
+      clearInterval(timer);
+      stop();
+    };
+  }, [source, maxPoints, reload]);
 
-  return { history, total, tests, latest: history[history.length - 1] };
+  const current = data.source === source ? data : emptyData;
+  return {
+    ...current,
+    connected,
+    latest: current.history[current.history.length - 1],
+    retry: () => setReload((value) => value + 1),
+  };
 }
