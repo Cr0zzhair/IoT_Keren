@@ -7,6 +7,6 @@ export const SAMPLES = {
   S04: { name: "Campuran D",     composition: "30% Temulawak, 70% Kunyit" },
 };
 
-export function sampleInfo(id) {
-  return SAMPLES[id] ?? { name: id ?? "-", composition: "-" };
+export function sampleInfo(id, samples = SAMPLES) {
+  return samples[id] ?? { name: id ?? "-", composition: "-" };
 }
